@@ -3,7 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { parseTheme, parseColor, resolveCustomColors, findReferences } = require("./palette");
+const { parseTheme, parseColor, resolveCustomColors, parseDefinitions, findReferences } = require("./palette");
 
 const hex = ({ red, green, blue }) =>
     "#" + [red, green, blue].map((v) => Math.round(v * 255).toString(16).padStart(2, "0")).join("");
@@ -68,6 +68,47 @@ test("resolves user colors, including references to the palette and to each othe
     assert.deepEqual(colors["--t-accent"], palette["--color-lime-300"]);
     assert.equal(hex(colors["--color-white"]), "#000000");
     for (const name of ["--loop-a", "--loop-b", "--unknown", "--broken", "--number"]) assert.ok(!(name in colors), name);
+});
+
+test("reads variable definitions from CSS and JS/TS source files", () => {
+    const css = [
+        "/* --border: oklch(0.9 0 0); */",
+        ":root {",
+        "    --border: var(--color-neutral-200);",
+        "    --radius: 0.5rem;",
+        "    --brand: #7c3aed",
+        "}",
+        ".dark { --border: #333; }",
+    ].join("\n");
+    assert.deepEqual(parseDefinitions(css), {
+        "--border": "var(--color-neutral-200)",
+        "--radius": "0.5rem",
+        "--brand": "#7c3aed",
+    });
+    const ts = [
+        "export const tokens = {",
+        '    "--t-deep": "oklch(0.19 0.014 152)",',
+        "    '--t-lime': 'var(--primary)',",
+        "    `--t-soft`: `#eee`,",
+        '    "--t-size": 3,',
+        "} as React.CSSProperties;",
+    ].join("\n");
+    assert.deepEqual(parseDefinitions(ts), {
+        "--t-deep": "oklch(0.19 0.014 152)",
+        "--t-lime": "var(--primary)",
+        "--t-soft": "#eee",
+    });
+});
+
+test("source definitions resolve through each other and the palette", () => {
+    const palette = parseTheme("--color-neutral-200: oklch(92.2% 0 0);");
+    const definitions = parseDefinitions(
+        ':root { --primary: oklch(93.8% 0.127 124.321); --border: var(--color-neutral-200); --radius: 0.5rem; }\n"--t-lime": "var(--primary)"',
+    );
+    const colors = resolveCustomColors(definitions, palette);
+    assert.equal(hex(colors["--t-lime"]), hex(colors["--primary"]));
+    assert.deepEqual(colors["--border"], palette["--color-neutral-200"]);
+    assert.ok(!("--radius" in colors));
 });
 
 test("finds whole variable names that have a color", () => {

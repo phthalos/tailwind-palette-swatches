@@ -106,6 +106,24 @@ function resolveCustomColors(custom, palette) {
     return Object.fromEntries(Object.entries(resolved).filter(([, color]) => color));
 }
 
+// Variable definitions in a source file → { "--name": "raw value" }. Reads CSS declarations
+// ("--name: value;") and string entries of JS/TS objects ("--name": "value"). The first definition wins
+const CSS_DEFINITION = /(?<![\w-])(--[A-Za-z_][\w-]*)\s*:\s*([^;{}]+?)\s*(?=[;}])/g;
+const JS_DEFINITION = /(["'`])(--[A-Za-z_][\w-]*)\1\s*:\s*(["'`])([^"'`\n]*)\3/g;
+
+function parseDefinitions(text) {
+    // Commented-out definitions are ignored (replaced by spaces of the same length)
+    text = text.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, " "));
+    const found = [];
+    for (const m of text.matchAll(CSS_DEFINITION)) found.push([m.index, m[1], m[2]]);
+    for (const m of text.matchAll(JS_DEFINITION)) found.push([m.index, m[2], m[4]]);
+    const definitions = {};
+    for (const [, name, value] of found.sort((a, b) => a[0] - b[0])) {
+        if (!(name in definitions)) definitions[name] = value.trim();
+    }
+    return definitions;
+}
+
 // Finds variable names ("--name") in a document that have a color. Whole names only, so
 // "--color-neutral-200-soft" is not read as "--color-neutral-200"
 const REFERENCE = /(?<![\w-])--[A-Za-z_][\w-]*/g;
@@ -119,4 +137,4 @@ function findReferences(text, colors) {
     return found;
 }
 
-module.exports = { parseTheme, parseColor, oklchToSrgb, resolveCustomColors, findReferences };
+module.exports = { parseTheme, parseColor, oklchToSrgb, resolveCustomColors, parseDefinitions, findReferences };

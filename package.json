@@ -1,8 +1,8 @@
 {
     "name": "tailwind-palette-swatches",
     "displayName": "Tailwind Palette Swatches",
-    "description": "Color swatches for Tailwind's official palette variables such as var(--color-neutral-200), plus your own color variables",
-    "version": "0.2.0",
+    "description": "Color swatches for Tailwind's official palette variables such as var(--color-neutral-200), plus your project's and your own color variables",
+    "version": "0.3.0",
     "publisher": "phthalos",
     "license": "MIT",
     "repository": {
@@ -23,13 +23,22 @@
         "configuration": {
             "title": "Tailwind Palette Swatches",
             "properties": {
+                "tailwindPaletteSwatches.sources": {
+                    "type": "array",
+                    "default": [],
+                    "items": {
+                        "type": "string"
+                    },
+                    "markdownDescription": "Files (paths or glob patterns relative to the workspace folder) whose color variables get swatches, such as `[\"src/styles/tokens.css\", \"src/theme.ts\"]`. Reads CSS declarations (`--name: value;`) and string entries of JS/TS objects (`\"--name\": \"value\"`). Earlier files win on the same name.",
+                    "scope": "resource"
+                },
                 "tailwindPaletteSwatches.customColors": {
                     "type": "object",
                     "default": {},
                     "additionalProperties": {
                         "type": "string"
                     },
-                    "markdownDescription": "Extra color variables to draw swatches for, as `{ \"--name\": \"color\" }`. A color is hex, `oklch()`, `rgb()` or `hsl()`, or another variable such as `var(--color-lime-300)`. Overrides the official palette on the same name.",
+                    "markdownDescription": "Extra color variables to draw swatches for, as `{ \"--name\": \"color\" }`. A color is hex, `oklch()`, `rgb()` or `hsl()`, or another variable such as `var(--color-lime-300)`. Overrides the official palette and `sources` on the same name.",
                     "scope": "resource"
                 }
             }
