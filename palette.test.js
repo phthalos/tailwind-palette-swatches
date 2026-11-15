@@ -3,7 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { parseTheme, parseColor, findReferences } = require("./palette");
+const { parseTheme, parseColor, resolveCustomColors, findReferences } = require("./palette");
 
 const hex = ({ red, green, blue }) =>
     "#" + [red, green, blue].map((v) => Math.round(v * 255).toString(16).padStart(2, "0")).join("");
@@ -23,27 +23,67 @@ test("converts oklch to the same sRGB as Chrome", () => {
 
 test("hex and alpha", () => {
     assert.deepEqual(parseColor("#fff"), { red: 1, green: 1, blue: 1, alpha: 1 });
+    assert.equal(parseColor("#ff000080").alpha, 128 / 255);
     assert.equal(parseColor("oklch(50% 0 0 / 50%)").alpha, 0.5);
+    assert.equal(parseColor("#ff00f"), null);
     assert.equal(parseColor("var(--x)"), null);
+});
+
+test("rgb() and hsl() in comma and space syntax", () => {
+    assert.equal(hex(parseColor("rgb(255, 128, 0)")), "#ff8000");
+    assert.equal(hex(parseColor("rgb(100% 50% 0% / 0.5)")), "#ff8000");
+    assert.equal(parseColor("rgba(0, 0, 0, 0.25)").alpha, 0.25);
+    assert.equal(hex(parseColor("hsl(120, 100%, 25%)")), "#008000");
+    assert.equal(hex(parseColor("hsl(210deg 50% 40% / 80%)")), "#336699");
+    assert.equal(parseColor("hsla(0, 0%, 0%, 0.09)").alpha, 0.09);
+    assert.equal(parseColor("rgb(1, 2)"), null);
 });
 
 test("reads the bundled palette", () => {
     const palette = parseTheme(fs.readFileSync(path.join(__dirname, "theme.css"), "utf8"));
     assert.ok(Object.keys(palette).length >= 240);
-    assert.ok(palette["neutral-200"] && palette.white && palette.black);
+    assert.ok(palette["--color-neutral-200"] && palette["--color-white"] && palette["--color-black"]);
 });
 
-test("finds only official palette variables in a document", () => {
-    const palette = parseTheme("--color-neutral-200: oklch(92.2% 0 0); --color-white: #fff;");
+test("resolves user colors, including references to the palette and to each other", () => {
+    const palette = parseTheme("--color-lime-300: oklch(89.7% 0.196 126.665); --color-white: #fff;");
+    const colors = resolveCustomColors(
+        {
+            "--t-paper": "#f4efe6",
+            "t-ink": "rgb(20 20 20)",
+            "--t-lime-hi": "var(--color-lime-300)",
+            "--t-accent": "--t-lime-hi",
+            "--color-white": "#000",
+            "--loop-a": "var(--loop-b)",
+            "--loop-b": "var(--loop-a)",
+            "--unknown": "var(--nowhere)",
+            "--broken": "not a color",
+            "--number": 3,
+        },
+        palette,
+    );
+    assert.equal(hex(colors["--t-paper"]), "#f4efe6");
+    assert.equal(hex(colors["--t-ink"]), "#141414");
+    assert.deepEqual(colors["--t-lime-hi"], palette["--color-lime-300"]);
+    assert.deepEqual(colors["--t-accent"], palette["--color-lime-300"]);
+    assert.equal(hex(colors["--color-white"]), "#000000");
+    for (const name of ["--loop-a", "--loop-b", "--unknown", "--broken", "--number"]) assert.ok(!(name in colors), name);
+});
+
+test("finds whole variable names that have a color", () => {
+    const colors = {
+        ...parseTheme("--color-neutral-200: oklch(92.2% 0 0); --color-white: #fff;"),
+        ...resolveCustomColors({ "--t-paper": "#f4efe6" }, {}),
+    };
     const text = [
         "--border: var(--color-neutral-200);",
         "--a: --theme(--color-white);",
-        'className="bg-(--color-neutral-200)/50"',
+        'className="bg-(--color-neutral-200)/50 border-(--t-paper)/40"',
         "--color-primary: var(--primary);",
         "--x: var(--my-color-neutral-200);",
         "--y: var(--color-neutral-2000);",
-        "--z: var(--color-neutral-200-soft);",
+        "--z: var(--color-neutral-200-soft) var(--t-paper-dark);",
     ].join("\n");
-    const names = findReferences(text, palette).map((r) => text.slice(r.start, r.end));
-    assert.deepEqual(names, ["--color-neutral-200", "--color-white", "--color-neutral-200"]);
+    const names = findReferences(text, colors).map((r) => text.slice(r.start, r.end));
+    assert.deepEqual(names, ["--color-neutral-200", "--color-white", "--color-neutral-200", "--t-paper"]);
 });

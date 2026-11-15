@@ -1,8 +1,8 @@
 {
     "name": "tailwind-palette-swatches",
     "displayName": "Tailwind Palette Swatches",
-    "description": "Color swatches for Tailwind's official palette variables such as var(--color-neutral-200)",
-    "version": "0.1.0",
+    "description": "Color swatches for Tailwind's official palette variables such as var(--color-neutral-200), plus your own color variables",
+    "version": "0.2.0",
     "publisher": "phthalos",
     "license": "MIT",
     "repository": {
@@ -19,6 +19,22 @@
         "onStartupFinished"
     ],
     "main": "./extension.js",
+    "contributes": {
+        "configuration": {
+            "title": "Tailwind Palette Swatches",
+            "properties": {
+                "tailwindPaletteSwatches.customColors": {
+                    "type": "object",
+                    "default": {},
+                    "additionalProperties": {
+                        "type": "string"
+                    },
+                    "markdownDescription": "Extra color variables to draw swatches for, as `{ \"--name\": \"color\" }`. A color is hex, `oklch()`, `rgb()` or `hsl()`, or another variable such as `var(--color-lime-300)`. Overrides the official palette on the same name.",
+                    "scope": "resource"
+                }
+            }
+        }
+    },
     "scripts": {
         "palette": "node scripts/build-palette.js",
         "test": "node --test",
