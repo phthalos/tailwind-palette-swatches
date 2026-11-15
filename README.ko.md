@@ -4,6 +4,8 @@
 
 Tailwind v4 공식 팔레트 변수(`--color-neutral-200`, `--color-red-600`, `--color-white` 등) 앞에 색 사각형을 그리는 VS Code 확장입니다.
 
+![확장을 켜기 전과 후: 팔레트·프로젝트 색 변수 앞에 사각형이 생긴다](images/compare.png)
+
 ```css
 :root {
     --border: var(--color-neutral-200);

@@ -3,3 +3,4 @@ scripts/**
 *.vsix
 .gitignore
 README.ko.md
+images/**

@@ -4,6 +4,8 @@ English | [한국어](README.ko.md)
 
 A VS Code extension that draws color swatches in front of Tailwind v4's official palette variables (`--color-neutral-200`, `--color-red-600`, `--color-white`, …).
 
+![Before and after: swatches appear in front of palette and project color variables](images/compare.png)
+
 ```css
 :root {
     --border: var(--color-neutral-200);
