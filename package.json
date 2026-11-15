@@ -1,0 +1,27 @@
+{
+    "name": "tailwind-palette-swatches",
+    "displayName": "Tailwind Palette Swatches",
+    "description": "Color swatches for Tailwind's official palette variables such as var(--color-neutral-200)",
+    "version": "0.1.0",
+    "publisher": "phthalos",
+    "license": "MIT",
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/phthalos/tailwind-palette-swatches.git"
+    },
+    "engines": {
+        "vscode": "^1.80.0"
+    },
+    "categories": [
+        "Other"
+    ],
+    "activationEvents": [
+        "onStartupFinished"
+    ],
+    "main": "./extension.js",
+    "scripts": {
+        "palette": "node scripts/build-palette.js",
+        "test": "node --test",
+        "package": "npx --yes @vscode/vsce package"
+    }
+}
