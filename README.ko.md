@@ -58,8 +58,8 @@ Tailwind v4 공식 팔레트 변수(`--color-neutral-200`, `--color-red-600`, `-
 ## 설치
 
 ```bash
-npm run package                      # tailwind-palette-swatches-0.3.0.vsix
-code --install-extension tailwind-palette-swatches-0.3.0.vsix
+npm run package                      # tailwind-palette-swatches-0.3.1.vsix
+code --install-extension tailwind-palette-swatches-0.3.1.vsix
 ```
 
 ## 관리

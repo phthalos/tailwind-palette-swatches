@@ -1,3 +1,4 @@
+// Unit tests for palette parsing, color conversion, and variable reference lookup
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -73,9 +74,12 @@ test("resolves user colors, including references to the palette and to each othe
 test("reads variable definitions from CSS and JS/TS source files", () => {
     const css = [
         "/* --border: oklch(0.9 0 0); */",
+        "// --brand: #ff0000;",
         ":root {",
+        "    background: url(https://example.com/bg.png);",
         "    --border: var(--color-neutral-200);",
         "    --radius: 0.5rem;",
+        "    --100: #fafafa;",
         "    --brand: #7c3aed",
         "}",
         ".dark { --border: #333; }",
@@ -83,20 +87,26 @@ test("reads variable definitions from CSS and JS/TS source files", () => {
     assert.deepEqual(parseDefinitions(css), {
         "--border": "var(--color-neutral-200)",
         "--radius": "0.5rem",
+        "--100": "#fafafa",
         "--brand": "#7c3aed",
     });
     const ts = [
+        'const doc = "https://example.com/*not-a-comment";',
         "export const tokens = {",
-        '    "--t-deep": "oklch(0.19 0.014 152)",',
+        '    // "--t-deep": "#ff0000",',
+        '    "--t-deep": "oklch(0.19 0.014 152)", // "--t-ghost": "#000"',
         "    '--t-lime': 'var(--primary)',",
         "    `--t-soft`: `#eee`,",
+        '    "--2xl": "var(--100)",',
         '    "--t-size": 3,',
         "} as React.CSSProperties;",
+        'const end = "*/";',
     ].join("\n");
     assert.deepEqual(parseDefinitions(ts), {
         "--t-deep": "oklch(0.19 0.014 152)",
         "--t-lime": "var(--primary)",
         "--t-soft": "#eee",
+        "--2xl": "var(--100)",
     });
 });
 
@@ -114,17 +124,18 @@ test("source definitions resolve through each other and the palette", () => {
 test("finds whole variable names that have a color", () => {
     const colors = {
         ...parseTheme("--color-neutral-200: oklch(92.2% 0 0); --color-white: #fff;"),
-        ...resolveCustomColors({ "--t-paper": "#f4efe6" }, {}),
+        ...resolveCustomColors({ "--t-paper": "#f4efe6", "--100": "#fafafa", "--2xl": "var(--100)" }, {}),
     };
     const text = [
+        "---",
         "--border: var(--color-neutral-200);",
         "--a: --theme(--color-white);",
-        'className="bg-(--color-neutral-200)/50 border-(--t-paper)/40"',
+        'className="bg-(--color-neutral-200)/50 border-(--t-paper)/40 text-(--2xl)"',
         "--color-primary: var(--primary);",
         "--x: var(--my-color-neutral-200);",
         "--y: var(--color-neutral-2000);",
-        "--z: var(--color-neutral-200-soft) var(--t-paper-dark);",
+        "--z: var(--color-neutral-200-soft) var(--t-paper-dark) var(--100-soft);",
     ].join("\n");
     const names = findReferences(text, colors).map((r) => text.slice(r.start, r.end));
-    assert.deepEqual(names, ["--color-neutral-200", "--color-white", "--color-neutral-200", "--t-paper"]);
+    assert.deepEqual(names, ["--color-neutral-200", "--color-white", "--color-neutral-200", "--t-paper", "--2xl"]);
 });

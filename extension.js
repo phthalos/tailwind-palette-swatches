@@ -1,6 +1,4 @@
-// Draws color swatches in front of Tailwind's official palette variables (--color-neutral-200 etc.),
-// variables defined in the files listed in "tailwindPaletteSwatches.sources", and variables listed in
-// "tailwindPaletteSwatches.customColors". Read-only
+// VS Code color provider that draws read-only swatches for Tailwind and project CSS color variables
 "use strict";
 const vscode = require("vscode");
 const fs = require("node:fs");
@@ -8,81 +6,57 @@ const path = require("node:path");
 const { parseTheme, resolveCustomColors, parseDefinitions, findReferences } = require("./palette");
 
 const SECTION = "tailwindPaletteSwatches";
-const LANGUAGES = [
-    "css",
-    "scss",
-    "less",
-    "postcss",
-    "tailwindcss",
-    "html",
-    "javascript",
-    "javascriptreact",
-    "typescript",
-    "typescriptreact",
-    "vue",
-    "svelte",
-    "astro",
-    "mdx",
-];
-
-// Palette shipped with the extension, used when the workspace has no tailwindcss
 const bundled = parseTheme(fs.readFileSync(path.join(__dirname, "theme.css"), "utf8"));
-
-// Per workspace folder: the installed tailwindcss palette and the definitions read from the source files
-const palettes = new Map();
-const sources = new Map();
+const colors = new Map();
 
 function paletteFor(folder) {
     if (!folder) return bundled;
-    const key = folder.uri.fsPath;
-    if (!palettes.has(key)) {
-        const file = path.join(key, "node_modules", "tailwindcss", "theme.css");
-        let palette = bundled;
-        try {
-            const found = parseTheme(fs.readFileSync(file, "utf8"));
-            if (Object.keys(found).length > 0) palette = found;
-        } catch {}
-        palettes.set(key, palette);
-    }
-    return palettes.get(key);
+    const file = path.join(folder.uri.fsPath, "node_modules", "tailwindcss", "theme.css");
+    try {
+        const found = parseTheme(fs.readFileSync(file, "utf8"));
+        if (Object.keys(found).length > 0) return found;
+    } catch {}
+    return bundled;
 }
 
-const sourcePatterns = (folder) =>
-    vscode.workspace.getConfiguration(SECTION, folder.uri).get("sources", []).filter((p) => typeof p === "string");
+function sourcePatterns(folder) {
+    const raw = vscode.workspace.getConfiguration(SECTION, folder.uri).get("sources");
+    return Array.isArray(raw) ? raw.filter((p) => typeof p === "string" && p.trim() !== "") : [];
+}
 
-// Definitions of all source files, in the order of the setting (earlier files win on the same name)
-function sourcesFor(folder) {
-    if (!folder) return Promise.resolve({});
-    const key = folder.uri.fsPath;
-    if (!sources.has(key)) {
-        const read = async () => {
-            const definitions = {};
-            for (const pattern of sourcePatterns(folder)) {
-                const files = await vscode.workspace.findFiles(new vscode.RelativePattern(folder, pattern));
-                files.sort((a, b) => a.fsPath.localeCompare(b.fsPath));
-                for (const file of files) {
-                    try {
-                        const text = Buffer.from(await vscode.workspace.fs.readFile(file)).toString("utf8");
-                        for (const [name, value] of Object.entries(parseDefinitions(text))) {
-                            if (!(name in definitions)) definitions[name] = value;
-                        }
-                    } catch {}
+async function readSources(folder) {
+    if (!folder) return {};
+    const definitions = {};
+    for (const pattern of sourcePatterns(folder)) {
+        const files = await vscode.workspace.findFiles(new vscode.RelativePattern(folder, pattern));
+        files.sort((a, b) => a.fsPath.localeCompare(b.fsPath));
+        for (const file of files) {
+            try {
+                const text = Buffer.from(await vscode.workspace.fs.readFile(file)).toString("utf8");
+                for (const [name, value] of Object.entries(parseDefinitions(text))) {
+                    if (!(name in definitions)) definitions[name] = value;
                 }
-            }
-            return definitions;
-        };
-        sources.set(key, read());
+            } catch {}
+        }
     }
-    return sources.get(key);
+    return definitions;
 }
 
-// Official palette < source files < customColors setting
-async function colorsFor(document) {
+// Precedence: official palette < source files < customColors setting
+function colorsFor(document) {
     const folder = vscode.workspace.getWorkspaceFolder(document.uri);
-    const palette = paletteFor(folder);
-    const custom = vscode.workspace.getConfiguration(SECTION, document.uri).get("customColors", {});
-    const definitions = { ...(await sourcesFor(folder)), ...custom };
-    return { ...palette, ...resolveCustomColors(definitions, palette) };
+    const key = folder ? folder.uri.toString() : "";
+    if (!colors.has(key)) {
+        const load = async () => {
+            const palette = paletteFor(folder);
+            const rawCustom = vscode.workspace.getConfiguration(SECTION, folder?.uri).get("customColors");
+            const custom = rawCustom && typeof rawCustom === "object" && !Array.isArray(rawCustom) ? rawCustom : {};
+            const definitions = { ...(await readSources(folder)), ...custom };
+            return { ...palette, ...resolveCustomColors(definitions, palette) };
+        };
+        colors.set(key, load());
+    }
+    return colors.get(key);
 }
 
 const provider = {
@@ -90,35 +64,36 @@ const provider = {
         const text = document.getText();
         return findReferences(text, await colorsFor(document)).map(({ start, end, color }) => {
             const range = new vscode.Range(document.positionAt(start), document.positionAt(end));
-            return new vscode.ColorInformation(range, new vscode.Color(color.red, color.green, color.blue, color.alpha));
+            const vscodeColor = new vscode.Color(color.red, color.green, color.blue, color.alpha);
+            return new vscode.ColorInformation(range, vscodeColor);
         });
     },
-    // Picking another color in the color picker keeps the variable name as is
+    // Returning the original text keeps VS Code's hover color picker open without letting it rewrite the variable
     provideColorPresentations(_color, { document, range }) {
         return [new vscode.ColorPresentation(document.getText(range))];
     },
 };
 
 function activate(context) {
+    const selectors = (context.extension.packageJSON.activationEvents ?? [])
+        .filter((event) => typeof event === "string" && event.startsWith("onLanguage:"))
+        .map((event) => ({ language: event.slice("onLanguage:".length) }));
+
     // Registering again makes VS Code ask for the colors of open editors again
     let registration;
     const register = () => {
         registration?.dispose();
-        registration = vscode.languages.registerColorProvider(
-            LANGUAGES.map((language) => ({ language })),
-            provider,
-        );
+        registration = vscode.languages.registerColorProvider(selectors, provider);
     };
 
-    // Watch the tailwindcss palette (npm install etc.) and the source files of every workspace folder
     let watchers = [];
     const refresh = () => {
-        palettes.clear();
-        sources.clear();
+        colors.clear();
         register();
     };
     const watch = () => {
         for (const watcher of watchers) watcher.dispose();
+        watchers = [];
         const patterns = ["**/node_modules/tailwindcss/theme.css"];
         for (const folder of vscode.workspace.workspaceFolders ?? []) {
             for (const pattern of sourcePatterns(folder)) patterns.push(new vscode.RelativePattern(folder, pattern));
@@ -132,8 +107,6 @@ function activate(context) {
         });
     };
 
-    register();
-    watch();
     context.subscriptions.push(
         { dispose: () => registration?.dispose() },
         { dispose: () => watchers.forEach((watcher) => watcher.dispose()) },
@@ -147,8 +120,8 @@ function activate(context) {
             refresh();
         }),
     );
+    register();
+    watch();
 }
 
-function deactivate() {}
-
-module.exports = { activate, deactivate };
+module.exports = { activate };

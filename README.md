@@ -58,8 +58,8 @@ For colors that live in no file, or to try another value for a while, list varia
 ## Install
 
 ```bash
-npm run package                      # tailwind-palette-swatches-0.3.0.vsix
-code --install-extension tailwind-palette-swatches-0.3.0.vsix
+npm run package                      # tailwind-palette-swatches-0.3.1.vsix
+code --install-extension tailwind-palette-swatches-0.3.1.vsix
 ```
 
 ## Maintenance

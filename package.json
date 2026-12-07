@@ -2,7 +2,7 @@
     "name": "tailwind-palette-swatches",
     "displayName": "Tailwind Palette Swatches",
     "description": "Color swatches for Tailwind's official palette variables such as var(--color-neutral-200), plus your project's and your own color variables",
-    "version": "0.3.0",
+    "version": "0.3.1",
     "publisher": "phthalos",
     "license": "MIT",
     "repository": {
@@ -16,7 +16,20 @@
         "Other"
     ],
     "activationEvents": [
-        "onStartupFinished"
+        "onLanguage:css",
+        "onLanguage:scss",
+        "onLanguage:less",
+        "onLanguage:postcss",
+        "onLanguage:tailwindcss",
+        "onLanguage:html",
+        "onLanguage:javascript",
+        "onLanguage:javascriptreact",
+        "onLanguage:typescript",
+        "onLanguage:typescriptreact",
+        "onLanguage:vue",
+        "onLanguage:svelte",
+        "onLanguage:astro",
+        "onLanguage:mdx"
     ],
     "main": "./extension.js",
     "contributes": {

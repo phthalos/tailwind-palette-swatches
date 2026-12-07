@@ -1,10 +1,8 @@
 // Palette parsing and color conversion. Kept apart from extension.js so it runs without VS Code
 "use strict";
 
-// Lines such as "--color-red-500: oklch(63.7% 0.237 25.331);" in theme.css
 const DECLARATION = /--color-([a-z]+(?:-\d+)?)\s*:\s*([^;]+);/g;
 
-// theme.css contents → { "--color-red-500": { red, green, blue, alpha } } (0–1)
 function parseTheme(css) {
     const palette = {};
     for (const [, name, value] of css.matchAll(DECLARATION)) {
@@ -46,7 +44,6 @@ function parseAlpha(value, percent) {
     return clamp(Number(value) / (percent ? 100 : 1));
 }
 
-// rgb()/hsl() in both comma and space syntax: rgb(255, 0, 0, 0.5), rgb(255 0 0 / 50%), hsl(120deg 50% 40%)
 function parseFunction(name, args) {
     const parts = args.trim().split(/\s*[,/]\s*|\s+/);
     if (parts.length !== 3 && parts.length !== 4) return null;
@@ -68,7 +65,7 @@ function parseFunction(name, args) {
 
 const clamp = (v) => Math.min(1, Math.max(0, v));
 
-// OKLCH → sRGB. Out-of-gamut colors are clipped per channel, matching what Chrome draws in sRGB
+// Out-of-gamut colors are clipped per channel, matching what Chrome draws in sRGB
 function oklchToSrgb(L, C, h) {
     const rad = (h * Math.PI) / 180;
     const a = C * Math.cos(rad);
@@ -84,8 +81,6 @@ function oklchToSrgb(L, C, h) {
     };
 }
 
-// User colors from settings → { "--name": color }. A value may be a color or another variable
-// ("var(--color-lime-300)", "--t-paper"); unknown or circular references are left out
 function resolveCustomColors(custom, palette) {
     const entries = Object.entries(custom ?? {})
         .filter(([, value]) => typeof value === "string")
@@ -97,7 +92,7 @@ function resolveCustomColors(custom, palette) {
         if (!(name in raw)) return palette[name] ?? null;
         if (seen.has(name)) return null;
         seen.add(name);
-        const ref = /^(?:var\(\s*(--[\w-]+)\s*\)|(--[\w-]+))$/.exec(raw[name]);
+        const ref = /^(?:var\(\s*(--\w[\w-]*)\s*\)|(--\w[\w-]*))$/.exec(raw[name]);
         const color = ref ? resolve(ref[1] ?? ref[2], seen) : parseColor(raw[name]);
         resolved[name] = color;
         return color;
@@ -106,14 +101,13 @@ function resolveCustomColors(custom, palette) {
     return Object.fromEntries(Object.entries(resolved).filter(([, color]) => color));
 }
 
-// Variable definitions in a source file → { "--name": "raw value" }. Reads CSS declarations
-// ("--name: value;") and string entries of JS/TS objects ("--name": "value"). The first definition wins
-const CSS_DEFINITION = /(?<![\w-])(--[A-Za-z_][\w-]*)\s*:\s*([^;{}]+?)\s*(?=[;}])/g;
-const JS_DEFINITION = /(["'`])(--[A-Za-z_][\w-]*)\1\s*:\s*(["'`])([^"'`\n]*)\3/g;
+const CSS_DEFINITION = /(?<![\w-])(--\w[\w-]*)\s*:\s*([^;{}]+?)\s*(?=[;}])/g;
+const JS_DEFINITION = /(["'`])(--\w[\w-]*)\1\s*:\s*(["'`])([^"'`\n]*)\3/g;
+// Preserves string literals and "https://" in unquoted url() while blanking comments without shifting newlines
+const COMMENTS = /("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|\/\*[\s\S]*?\*\/|(?<!:)\/\/[^\n]*/g;
 
 function parseDefinitions(text) {
-    // Commented-out definitions are ignored (replaced by spaces of the same length)
-    text = text.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, " "));
+    text = text.replace(COMMENTS, (match, quoted) => quoted ?? match.replace(/[^\n]/g, " "));
     const found = [];
     for (const m of text.matchAll(CSS_DEFINITION)) found.push([m.index, m[1], m[2]]);
     for (const m of text.matchAll(JS_DEFINITION)) found.push([m.index, m[2], m[4]]);
@@ -124,9 +118,8 @@ function parseDefinitions(text) {
     return definitions;
 }
 
-// Finds variable names ("--name") in a document that have a color. Whole names only, so
-// "--color-neutral-200-soft" is not read as "--color-neutral-200"
-const REFERENCE = /(?<![\w-])--[A-Za-z_][\w-]*/g;
+// Whole names only, so "--color-neutral-200-soft" is not read as "--color-neutral-200"
+const REFERENCE = /(?<![\w-])--\w[\w-]*/g;
 
 function findReferences(text, colors) {
     const found = [];
@@ -137,4 +130,4 @@ function findReferences(text, colors) {
     return found;
 }
 
-module.exports = { parseTheme, parseColor, oklchToSrgb, resolveCustomColors, parseDefinitions, findReferences };
+module.exports = { parseTheme, parseColor, resolveCustomColors, parseDefinitions, findReferences };
