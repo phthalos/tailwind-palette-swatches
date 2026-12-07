@@ -57,9 +57,17 @@ Tailwind v4 공식 팔레트 변수(`--color-neutral-200`, `--color-red-600`, `-
 
 ## 설치
 
+확장 보기에서 **Tailwind Palette Swatches**를 검색하거나 다음 명령을 실행합니다.
+
 ```bash
-npm run package                      # tailwind-palette-swatches-0.3.1.vsix
-code --install-extension tailwind-palette-swatches-0.3.1.vsix
+code --install-extension phthalos.tailwind-palette-swatches
+```
+
+소스에서 직접 빌드하려면:
+
+```bash
+npm run package                      # tailwind-palette-swatches-<버전>.vsix
+code --install-extension tailwind-palette-swatches-<버전>.vsix
 ```
 
 ## 관리
