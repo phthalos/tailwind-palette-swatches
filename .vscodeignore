@@ -4,3 +4,4 @@ scripts/**
 .gitignore
 README.ko.md
 images/**
+.github/**
